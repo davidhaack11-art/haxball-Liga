@@ -55,7 +55,7 @@
     <span class="stand" id="stand">lädt …</span>
   </header>
   <p class="lead" id="lead"></p>
-  <div class="err" id="err" hidden>Der Liga-Stand konnte nicht geladen werden. Vermutlich hat noch niemand mit GitHub-Schlüssel gehostet.</div>
+  <div class="err" id="err" hidden>Der Liga-Stand konnte nicht geladen werden. Vermutlich hat noch niemand mit Liga-Schlüssel gehostet.</div>
 
   <div class="tiles">
     <div class="tile"><div class="k">Tabellenführer</div><div class="v" id="t-leader">–</div><div class="s" id="t-leader-s"></div></div>
@@ -205,12 +205,11 @@ function render(db) {
   $("stand").textContent = "Stand: " + fmt(db.updatedAt);
 }
 
-// Daten liegen im Zweig "daten" des Repos (wird vom Host-Programm automatisch aktualisiert)
+// Der Liga-Stand liegt im eigenen Repo "haxball-liga-daten" (wird vom Host-Programm automatisch aktualisiert)
 const OWNER = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "davidhaack11-art";
-const REPO = location.hostname.endsWith(".github.io") ? (location.pathname.split("/")[1] || "haxball-liga") : "haxball-liga";
 const DATA_URL = /^(localhost|127\.)/.test(location.hostname)
   ? "data/liga-daten.json"
-  : `https://raw.githubusercontent.com/${OWNER}/${REPO}/daten/liga-daten.json`;
+  : `https://raw.githubusercontent.com/${OWNER}/haxball-liga-daten/main/liga-daten.json`;
 
 async function load() {
   try {

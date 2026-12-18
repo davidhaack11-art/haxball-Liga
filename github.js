@@ -3,7 +3,7 @@
 
 const API = process.env.HAXLIGA_GITHUB_API || "https://api.github.com";
 
-module.exports = function createGithubSync({ owner, repo, branch = "daten", token, path = "liga-daten.json", log = console.log }) {
+module.exports = function createGithubSync({ owner, repo, branch = "main", token, path = "liga-daten.json", log = console.log }) {
   const url = `${API}/repos/${owner}/${repo}/contents/${path}`;
   // path liegt im Zweig `branch` (Standard: daten)
   const headers = {
@@ -26,7 +26,9 @@ module.exports = function createGithubSync({ owner, repo, branch = "daten", toke
     const info = await r.json();
     // eigener Zweig für die Daten, damit nicht bei jedem Spiel die Webseite neu gebaut wird
     const ref = await fetch(`${API}/repos/${owner}/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, { headers });
-    if (ref.status === 404) {
+    if (ref.status === 404 && branch === (info.default_branch || "main")) {
+      // leeres Repo: der erste Upload legt den Zweig automatisch an
+    } else if (ref.status === 404) {
       const base = await fetch(`${API}/repos/${owner}/${repo}/git/ref/heads/${encodeURIComponent(info.default_branch || "main")}`, { headers });
       if (!base.ok) return `Konnte Zweig ${branch} nicht anlegen (${base.status}).`;
       const created = await fetch(`${API}/repos/${owner}/${repo}/git/refs`, {

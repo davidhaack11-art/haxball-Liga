@@ -23,12 +23,16 @@ if (major < 22 || (major === 22 && minor < 18)) {
 function randomPw() { return Math.random().toString(36).slice(2, 10); }
 let settings = {
   roomName: "🏆 Haxball Liga", password: "", adminPassword: randomPw(), maxPlayers: 12, public: false,
-  github: { owner: "davidhaack11-art", repo: "haxball-liga", branch: "daten", token: "", gefragt: false },
+  github: { owner: "davidhaack11-art", repo: "haxball-liga-daten", branch: "main", token: "", gefragt: false },
 };
 if (fs.existsSync(CONFIG_FILE)) {
   try {
     const saved = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"));
     settings = { ...settings, ...saved, github: { ...settings.github, ...(saved.github || {}) } };
+    // Umstellung: Daten liegen jetzt im eigenen Repo "haxball-liga-daten" -> alten Schlüssel neu abfragen
+    if (settings.github.repo === "haxball-liga" && settings.github.branch === "daten") {
+      settings.github = { ...settings.github, repo: "haxball-liga-daten", branch: "main", token: "", gefragt: false };
+    }
   }
   catch (e) { console.log("⚠️  einstellungen.json ist kaputt – nutze Standardwerte."); }
 }
@@ -105,9 +109,9 @@ function ask(question) {
   const gh = settings.github;
   if (!gh.token && !gh.gefragt) {
     console.log("📊 Statistik-Seite: Damit Elo & Liga automatisch auf GitHub landen (und jeder Host");
-    console.log("   denselben Stand hat), hier einmal den GitHub-Schlüssel einfügen.");
+    console.log("   denselben Stand hat), hier einmal den Liga-Schlüssel einfügen (steht angepinnt im Discord).");
     console.log("   Ohne Schlüssel einfach Enter drücken – dann bleibt alles nur auf diesem PC.\n");
-    gh.token = (await ask("GitHub-Schlüssel (github_pat_…): ")).replace(/["'\s]/g, "");
+    gh.token = (await ask("Liga-Schlüssel (github_pat_…): ")).replace(/["'\s]/g, "");
     gh.gefragt = true;
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(settings, null, 2));
     console.log("");
@@ -185,7 +189,7 @@ function ask(question) {
       console.log("   Link:  " + link + "   (schon in der Zwischenablage – einfach in Discord einfügen)");
       console.log("   Admin: im Raum  !admin " + settings.adminPassword + "  schreiben");
       console.log(`   Daten: ${s.spieler} Spieler, ${s.teams} Ligateams geladen (liga-daten.json)\n`);
-      if (github) console.log("   Statistik: https://" + gh.owner + ".github.io/" + gh.repo + "/");
+      if (github) console.log("   Statistik: https://" + gh.owner.toLowerCase() + ".github.io/haxball-liga/");
       console.log("   Dieses Fenster offen lassen. Schließen = Raum zu.\n");
     });
   }

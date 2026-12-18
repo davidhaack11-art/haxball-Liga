@@ -51,10 +51,11 @@ Karten: Classic · Small · Hockey · Futsal 1x1 2x2 · Futsal 3x3 4x4
 
 Das Admin-Passwort steht im Fenster (und in `einstellungen.json`, dort lassen sich auch Raumname und Raum-Passwort ändern).
 
-**Elo und Liga** werden automatisch auf GitHub gespeichert, wenn beim ersten Start der **GitHub-Schlüssel** eingegeben wurde (gibt's vom Liga-Admin). Dann hat jeder Host automatisch den neuesten Stand und die Statistik-Seite aktualisiert sich selbst.
+**Elo und Liga** werden automatisch im Repo `haxball-liga-daten` gespeichert, wenn beim ersten Start der **Liga-Schlüssel** eingegeben wurde (steht angepinnt im Discord). Dann hat jeder Host automatisch den neuesten Stand und die Statistik-Seite aktualisiert sich selbst.
 Ohne Schlüssel (einfach Enter drücken) bleibt alles nur in `liga-daten.json` auf deinem PC.
+**Immer nur einer hostet gleichzeitig** – sonst überschreiben sich die Stände.
 
-⚠️ **Niemals `einstellungen.json` hochladen oder posten** – da steht der Schlüssel drin.
+⚠️ `einstellungen.json` nicht hier ins Repo hochladen – da steht der Schlüssel drin.
 
 ---
 
