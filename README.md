@@ -2,7 +2,7 @@
 
 Unser Haxball-Raum mit **Elo-Rangliste**, **offizieller 2v2-Liga** und **Dash**.
 
-📊 **Statistik (immer aktuell):** https://davidhaack11-art.github.io/haxball-liga/
+📊 **Statistik (immer aktuell):** https://davidhaack11-art.github.io/haxball-Liga/
 
 ---
 

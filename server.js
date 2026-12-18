@@ -195,7 +195,7 @@ function ask(question) {
       console.log("   Link:  " + link + "   (schon in der Zwischenablage – einfach in Discord einfügen)");
       console.log("   Admin: im Raum  !admin " + settings.adminPassword + "  schreiben");
       console.log(`   Daten: ${s.spieler} Spieler, ${s.teams} Ligateams geladen (liga-daten.json)\n`);
-      if (github) console.log("   Statistik: https://" + gh.owner.toLowerCase() + ".github.io/haxball-liga/");
+      if (github) console.log("   Statistik: https://" + gh.owner.toLowerCase() + ".github.io/haxball-Liga/");
       console.log("   Dieses Fenster offen lassen. Schließen = Raum zu.\n");
     });
   }
