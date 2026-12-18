@@ -30,7 +30,8 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     dashCooldownMs: 2500,
     dashTapMs: 250,            // Doppeltipp: max. Abstand zwischen zwei Tipps (ms)
     maps: [{ name: "Classic", builtin: "Classic" }, { name: "Small", builtin: "Small" }, { name: "Hockey", builtin: "Hockey" }],
-    mapVoteSeconds: 20,
+    mapVoteSeconds: 15,
+    autoMapVote: true,         // vor jedem (freien) Spiel automatisch abstimmen
     dashDefaultMode: "schuss", // Standard für neue Spieler: "schuss", "doppeltipp" oder "beide" (jeder ändert es mit !dashmodus)
   }, USER);
 
@@ -40,7 +41,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   function emptyDb() {
     return {
       version: 1,
-      settings: { rankedCasual: true, dashEnabled: true, kickDash: null, tapDash: true },
+      settings: { rankedCasual: true, dashEnabled: true, kickDash: null, tapDash: true, autoVote: null },
       players: {},   // auth -> { name, elo, games, wins, losses, goals }
       adminAuths: [],
       teams: [],     // { id, name, p1, p2 }  (p1/p2 = auth)
@@ -367,8 +368,24 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   room.onRoomLink = (link) => onLink(link);
 
   const origGameStart = room.onGameStart, origGameStop = room.onGameStop, origLeave = room.onPlayerLeave;
-  room.onGameStart = (by) => { origGameStart(by); startDashAvatars(); };
-  room.onGameStop = (by) => { stopDashAvatars(); origGameStop(by); if (pendingMap !== null) { const i = pendingMap; pendingMap = null; setTimeout(() => applyMap(i), 300); } };
+  let swallowStop = false; // Stopp, den wir selbst fürs Voting auslösen
+  room.onGameStart = (by) => {
+    // Vor jedem freien Spiel erst die Karte abstimmen (nicht bei Ligaspielen)
+    if (autoVoteOn() && !leagueGame && (!votedForNextGame || vote) && CONFIG.maps.length > 1) {
+      swallowStop = true;
+      room.stopGame();
+      if (!vote) { say("🗳️ Erst die Karte wählen – das Spiel startet danach automatisch!", null, COLORS.gold, "bold"); startVote(by, true); }
+      else vote.auto = true;
+      return;
+    }
+    votedForNextGame = false;
+    origGameStart(by); startDashAvatars();
+  };
+  room.onGameStop = (by) => {
+    if (swallowStop) { swallowStop = false; return; }
+    stopDashAvatars(); origGameStop(by);
+    if (pendingMap !== null) { const i = pendingMap; pendingMap = null; setTimeout(() => applyMap(i), 300); }
+  };
   room.onPlayerLeave = (pl) => { shownAvatar.delete(pl.id); origLeave(pl); };
 
   // ------------------------------------------------------------
@@ -383,7 +400,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     "🔒 Namen schützen: !passwort <geheim> · von anderem PC: !login <geheim>",
     "🔧 Namen: !namefrei <Name> · !uebertragen <alter Name> #id · !namenreset ja",
     "💨 Dash wählen: !dashmodus schuss | doppeltipp | beide  (oder !d)",
-    "🗺️ !mapvote (Abstimmung, dann !1 !2 …) · !maps · Admin: !map <Nr>",
+    "🗺️ Vor jedem Spiel: Karte wählen mit !1 !2 … · !maps · !mapvote · Admin: !map <Nr>, !autovote an|aus",
   ];
 
   function findPlayerByName(name) {
@@ -535,19 +552,27 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
 
   function endVote() {
     const counts = voteTally();
+    const auto = vote.auto;
     clearTimeout(vote.timer); clearTimeout(vote.warn);
     vote = null;
     const max = Math.max(...counts);
-    if (max === 0) return say("🗳️ Keine Stimmen – Karte bleibt.", null, COLORS.grey);
-    const best = counts.map((c, i) => c === max ? i : -1).filter((i) => i >= 0);
-    const win = best[Math.floor(Math.random() * best.length)];
-    say(`🗳️ Gewonnen: ${CONFIG.maps[win].name} (${max} Stimme${max === 1 ? "" : "n"})${best.length > 1 ? " – per Los" : ""}`, null, COLORS.gold, "bold");
-    applyMap(win);
+    if (max === 0) say("🗳️ Keine Stimmen – Karte bleibt.", null, COLORS.grey);
+    else {
+      const best = counts.map((c, i) => c === max ? i : -1).filter((i) => i >= 0);
+      const win = best[Math.floor(Math.random() * best.length)];
+      say(`🗳️ Gewonnen: ${CONFIG.maps[win].name} (${max} Stimme${max === 1 ? "" : "n"})${best.length > 1 ? " – per Los" : ""}`, null, COLORS.gold, "bold");
+      applyMap(win);
+    }
+    if (!gameRunning) votedForNextGame = true;
+    if (auto) setTimeout(() => { if (!gameRunning) room.startGame(); }, 600); // Spiel startet automatisch
   }
 
-  function startVote(by) {
+  let votedForNextGame = false;
+  const autoVoteOn = () => db.settings.autoVote === null || db.settings.autoVote === undefined ? CONFIG.autoMapVote : db.settings.autoVote;
+
+  function startVote(by, auto = false) {
     if (vote) return say("Es läuft schon eine Abstimmung – stimm mit !1, !2 … ab.", by ? by.id : null, COLORS.grey);
-    vote = { votes: new Map() };
+    vote = { votes: new Map(), auto };
     say(`🗳️ MAP-VOTING (${CONFIG.mapVoteSeconds} s) – schreib die Nummer, z. B. !1`, null, COLORS.gold, "bold");
     listMaps(null);
     vote.warn = setTimeout(() => vote && say("🗳️ Noch 5 Sekunden!", null, COLORS.grey), Math.max(0, CONFIG.mapVoteSeconds - 5) * 1000);
@@ -627,6 +652,11 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     maps: (pl) => { say("🗺️ Karten:", pl.id, COLORS.gold); listMaps(pl.id); },
     karten: (pl) => commands.maps(pl),
     mapvote: (pl) => startVote(pl),
+    autovote: (pl, args) => {
+      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
+      db.settings.autoVote = args[0] !== "aus"; save();
+      say(db.settings.autoVote ? "🗳️ Vor jedem Spiel wird die Karte abgestimmt." : "🗳️ Automatisches Map-Voting ist aus (geht weiter mit !mapvote).", null, COLORS.info);
+    },
     vote: (pl, args) => castVote(pl, parseInt(args[0], 10)),
     map: (pl, args) => {
       if (!isAdmin(pl)) return say("Nur für Admins – alle anderen: !mapvote", pl.id, COLORS.bad);

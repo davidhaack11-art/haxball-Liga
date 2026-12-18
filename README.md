@@ -27,11 +27,11 @@ Am Ball schießt die Schusstaste immer ganz normal. Zusätzlich geht `!d` im Cha
 
 ### 🗺️ Karten & Map-Voting
 
-`!mapvote` startet eine 20-Sekunden-Abstimmung – dann einfach die Nummer schreiben (`!1`, `!2` …).
-Läuft gerade ein Spiel, wird die Gewinner-Karte danach geladen. `!maps` zeigt alle Karten, Admins wechseln direkt mit `!map <Nr>`.
+**Vor jedem Spiel** wird automatisch abgestimmt: Admin drückt Start → 15 Sekunden Voting → einfach die Nummer schreiben (`!1`, `!2` …) → das Spiel startet von selbst auf der Gewinner-Karte. Haben alle abgestimmt, geht's sofort los. Ligaspiele starten ohne Voting.
 
 Karten: Classic · Small · Hockey · Futsal 1x1 2x2 · Futsal 3x3 4x4
-**Eigene Karten hinzufügen:** `.hbs`-Datei (z. B. von haxmaps.com) neben `start.bat` legen bzw. hier ins Repo hochladen – beim nächsten Start ist sie im Voting.
+`!maps` zeigt alle Karten, `!mapvote` startet ein Voting von Hand. Admins: `!map <Nr>` wechselt direkt, `!autovote aus` schaltet das automatische Voting ab.
+**Eigene Karten hinzufügen:** `.hbs`-Datei (z. B. von haxmaps.com) neben `start.bat` legen – beim nächsten Start ist sie im Voting.
 
 ---
 
