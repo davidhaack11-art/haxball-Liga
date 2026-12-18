@@ -66,6 +66,7 @@ Ohne Schlüssel (einfach Enter drücken) bleibt alles nur in `liga-daten.json` a
 | `!tabelle` · `!naechste` · `!spielplan` · `!teams` · `!meinteam` | Liga |
 | `!dashmodus` | Dash-Art wählen (schuss / doppeltipp / beide) |
 | `!mapvote` · `!1` `!2` … · `!maps` | Karte abstimmen / Karten anzeigen |
+| `!passwort <geheim>` · `!login <geheim>` | Namen schützen / von anderem PC einloggen |
 | `!d` | Dash per Chat |
 
 | Admin | |
@@ -77,10 +78,13 @@ Ohne Schlüssel (einfach Enter drücken) bleibt alles nur in `liga-daten.json` a
 | `!map <Nr>` | Karte direkt wechseln |
 | `!uebertragen <alter Name> #id` | Stats nach PC-/Browser-Wechsel auf den neuen Account übertragen |
 | `!namefrei <Name>` | Namen wieder freigeben (alte Stats heißen dann „Name (alt)“) |
+| `!namenreset ja` | Alle Namen freigeben, alle Passwörter löschen (Elo bleibt) |
 | `!ligaspiel <Nr>` | Ligaspiel starten (Teams werden automatisch gesetzt) |
 | `!ergebnis <Nr> <Tore> <Tore>` | Ergebnis von Hand eintragen (ohne Elo) |
 | `!ranked an\|aus` · `!dash an\|aus` | Elo für freie Spiele / Dash an- oder ausschalten |
 
-**Namen:** Jeder Name gehört dem, der ihn zuerst benutzt hat (Groß/Klein, Leerzeichen und Akzente zählen nicht). Wer sich als jemand anderes ausgibt, fliegt mit Hinweis raus. Neuer PC oder Browser? Mit einem anderen Namen joinen und einen Admin `!uebertragen <dein Name> #id` machen lassen.
+**Namen & Passwort:** Beim ersten Join legst du einmal ein Passwort für deinen Namen fest (`!passwort <geheim>`, wird nicht angezeigt) – erst dann kannst du mitspielen. Danach gehört der Name nur dir.
+Vom selben Browser musst du nichts mehr eingeben. Von einem anderen PC/Browser: mit deinem Namen joinen und `!login <geheim>` schreiben – deine Stats ziehen automatisch mit um.
+Nimm kein Passwort, das du woanders benutzt.
 
 **Elo:** Jedes Spiel mit gleich großen Teams zählt. Höhere Siege bringen mehr, neue Spieler schwanken in den ersten 10 Spielen stärker. Wer mitten im Spiel rausgeht oder wechselt, macht das Spiel ungewertet.

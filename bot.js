@@ -206,27 +206,80 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   function nameOwner(name, exceptAuth) {
     const key = normName(name);
     if (!key) return null;
-    const hit = Object.entries(db.players).find(([a, p]) => a !== exceptAuth && normName(p.name) === key);
+    const hit = Object.entries(db.players).find(([a, p]) => a !== exceptAuth && !p.nameFree && normName(p.name) === key);
+    return hit ? hit[0] : null;
+  }
+
+  const crypto = require("crypto");
+  // langsamer Hash (scrypt), weil der Liga-Stand öffentlich auf GitHub liegt
+  const hashPw = (salt, pw) => crypto.scryptSync(String(pw), "haxliga:" + salt, 32).toString("hex");
+  const pendingLogin = new Map(); // Spieler-ID -> { auth, owner, timer }
+  const LOGIN_SECONDS = 45;
+
+  // Stats eines alten Accounts auf einen neuen Schlüssel umziehen (PC-/Browser-Wechsel)
+  function moveAccount(oldAuth, newAuth) {
+    if (oldAuth === newAuth) return;
+    db.players[newAuth] = { ...db.players[oldAuth] };
+    delete db.players[oldAuth];
+    for (const t of db.teams) { if (t.p1 === oldAuth) t.p1 = newAuth; if (t.p2 === oldAuth) t.p2 = newAuth; }
+    db.adminAuths = db.adminAuths.map((a) => a === oldAuth ? newAuth : a);
+    for (const h of db.history) { h.red = h.red.map((a) => a === oldAuth ? newAuth : a); h.blue = h.blue.map((a) => a === oldAuth ? newAuth : a); }
+  }
+
+  function claimName(auth, name) {
+    const p = getP(auth);
+    p.name = name;
+    delete p.nameFree;
+    for (const [a, o] of Object.entries(db.players)) // alte, freigegebene Stats mit gleichem Namen umbenennen
+      if (a !== auth && o.nameFree && normName(o.name) === normName(name)) o.name = o.name + " (alt)";
+    return p;
+  }
+
+  function welcome(player) {
+    idToAuth.set(player.id, player.auth);
+    const p = claimName(player.auth, player.name);
+    save();
+    say(`Willkommen ${player.name}! Elo: ${p.elo}  ·  !hilfe für alle Befehle`, player.id, COLORS.good);
+    say(`💨 Dash: ${DASH_MODES[dashModeOf(player)]} · ändern mit !dashmodus`, player.id, COLORS.grey);
+    if (db.adminAuths.includes(player.auth)) room.setPlayerAdmin(player.id, true);
+  }
+
+  function findByName(name) { // auch freigegebene / "(alt)"-Einträge
+    const key = normName(name);
+    const hit = Object.entries(db.players).find(([, p]) => normName(p.name) === key);
     return hit ? hit[0] : null;
   }
 
   room.onPlayerJoin = (player) => {
-    if (nameOwner(player.name, player.auth)) {
-      room.kickPlayer(player.id, `Der Name "${player.name}" gehört schon einem anderen Spieler. Bitte wähle einen anderen Namen.`, false);
-      return;
-    }
     const twin = room.getPlayerList().find((o) => o.id !== player.id && normName(o.name) === normName(player.name));
     if (twin) {
       room.kickPlayer(player.id, `"${player.name}" ist schon im Raum. Bitte wähle einen anderen Namen.`, false);
       return;
     }
-    idToAuth.set(player.id, player.auth);
-    const p = getP(player.auth);
-    p.name = player.name;
-    save();
-    say(`Willkommen ${player.name}! Elo: ${p.elo}  ·  !hilfe für alle Befehle`, player.id, COLORS.good);
-    say(`💨 Dash: ${DASH_MODES[dashModeOf(player)]} · ändern mit !dashmodus`, player.id, COLORS.grey);
-    if (db.adminAuths.includes(player.auth)) room.setPlayerAdmin(player.id, true);
+    const owner = nameOwner(player.name, player.auth);
+    if (owner && !db.players[owner].pwHash) {
+      room.kickPlayer(player.id, `Der Name "${player.name}" ist vergeben. Bist du das? Mit anderem Namen joinen und einen Admin um !uebertragen bitten.`, false);
+      return;
+    }
+    const own = db.players[player.auth];
+    const needsLogin = !!owner;
+    const needsRegister = !owner && !(own && own.pwHash);
+    if (needsLogin || needsRegister) {
+      const timer = setTimeout(() => {
+        if (pendingLogin.has(player.id)) {
+          pendingLogin.delete(player.id);
+          room.kickPlayer(player.id, needsLogin ? "Kein Login – der Name ist mit Passwort geschützt." : "Kein Passwort festgelegt – bitte nochmal joinen.", false);
+        }
+      }, LOGIN_SECONDS * 1000);
+      pendingLogin.set(player.id, { type: needsLogin ? "login" : "register", auth: player.auth, owner, timer });
+      if (needsLogin) say(`🔒 "${player.name}" ist mit Passwort geschützt. Schreib  !login <passwort>  (${LOGIN_SECONDS} Sekunden).`, player.id, COLORS.gold, "bold");
+      else {
+        say(`🔒 Willkommen ${player.name}! Leg einmalig ein Passwort für deinen Namen fest:  !passwort <geheim>`, player.id, COLORS.gold, "bold");
+        say(`Damit gehört der Name nur dir, und du kannst ihn auch von anderen PCs nutzen (!login). Kein Passwort nehmen, das du woanders benutzt! (${LOGIN_SECONDS} Sekunden)`, player.id, COLORS.grey);
+      }
+      return;
+    }
+    welcome(player);
   };
 
   room.onPlayerLeave = (player) => {
@@ -234,10 +287,13 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
       match.valid = false;
       say(`${player.name} hat das Spiel verlassen – dieses Spiel wird nicht gewertet.`, null, COLORS.bad);
     }
+    const pend = pendingLogin.get(player.id);
+    if (pend) { clearTimeout(pend.timer); pendingLogin.delete(player.id); }
     idToAuth.delete(player.id);
   };
 
   room.onPlayerTeamChange = (changed) => {
+    if (pendingLogin.has(changed.id) && changed.team !== 0) { room.setPlayerTeam(changed.id, 0); say("Erst !login <passwort>, dann darfst du mitspielen.", changed.id, COLORS.bad); return; }
     if (!gameRunning || !match || !match.valid) return;
     const before = match.lineup.get(changed.id);
     if (before !== changed.team) {
@@ -324,7 +380,8 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     "🔧 Admin: !admin <pw> · !ligateam <Name> #id #id · !teamloeschen <Team-Nr>",
     "🔧 !spielplanerstellen · !spielplanreset · !ligaspiel <Spiel-Nr> · !ergebnis <Nr> <Tore> <Tore>",
     "🔧 !ranked an|aus · !dash an|aus · !ids (Spieler-IDs anzeigen)",
-    "🔧 Namen: !namefrei <Name> · !uebertragen <alter Name> #id (PC-Wechsel)",
+    "🔒 Namen schützen: !passwort <geheim> · von anderem PC: !login <geheim>",
+    "🔧 Namen: !namefrei <Name> · !uebertragen <alter Name> #id · !namenreset ja",
     "💨 Dash wählen: !dashmodus schuss | doppeltipp | beide  (oder !d)",
     "🗺️ !mapvote (Abstimmung, dann !1 !2 …) · !maps · Admin: !map <Nr>",
   ];
@@ -513,10 +570,33 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   const commands = {
     d: (pl) => doDash(pl),
 
+    namenreset: (pl, args) => {
+      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
+      if (args[0] !== "ja") return say("Gibt ALLE Namen frei und löscht alle Passwörter (Elo bleibt). Sicher? Dann: !namenreset ja", pl.id, COLORS.bad);
+      const online = new Set(room.getPlayerList().map((x) => idToAuth.get(x.id)));
+      for (const [a, p] of Object.entries(db.players)) {
+        delete p.pwHash; delete p.pwSalt;
+        if (!online.has(a)) p.nameFree = true; // wer gerade online ist, behält seinen Namen bis zum nächsten Join
+      }
+      save();
+      say("🔄 Alle Namen wurden freigegeben. Beim nächsten Join legt jeder ein Passwort für seinen Namen fest.", null, COLORS.gold, "bold");
+    },
+
+    passwort: (pl, args) => {
+      const pw = args.join(" ").trim();
+      if (pw.length < 4) return say("Nutzung: !passwort <geheim>  (mind. 4 Zeichen, wird nicht im Chat angezeigt)", pl.id, COLORS.bad);
+      const p = getP(idToAuth.get(pl.id));
+      p.pwSalt = crypto.randomBytes(16).toString("hex");
+      p.pwHash = hashPw(p.pwSalt, pw);
+      save();
+      say(`🔒 Name "${p.name}" ist jetzt geschützt. Von einem anderen PC: mit diesem Namen joinen und !login <passwort> schreiben. Nimm kein Passwort, das du woanders benutzt!`, pl.id, COLORS.good);
+    },
+    password: (pl, args) => commands.passwort(pl, args),
+
     namefrei: (pl, args) => {
       if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
       const name = args.join(" ");
-      const owner = nameOwner(name, null);
+      const owner = findByName(name);
       if (!owner) return say(`Kein Spieler heißt "${name}".`, pl.id, COLORS.bad);
       if (onlineIdOf(owner) !== null) return say("Der Spieler ist gerade online – geht nur, wenn er offline ist.", pl.id, COLORS.bad);
       db.players[owner].name = db.players[owner].name + " (alt)";
@@ -528,19 +608,20 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
       if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
       const target = parseOnlineId(args[args.length - 1] || "");
       const name = args.slice(0, -1).join(" ");
-      const oldAuth = nameOwner(name, null);
+      const oldAuth = findByName(name);
       if (target === null || !oldAuth) return say("Nutzung: !uebertragen <alter Name> #id  (z. B. nach PC-Wechsel)", pl.id, COLORS.bad);
       const newAuth = idToAuth.get(target);
       if (oldAuth === newAuth) return say("Das ist schon derselbe Spieler.", pl.id, COLORS.bad);
       if (onlineIdOf(oldAuth) !== null) return say("Der alte Account ist gerade online.", pl.id, COLORS.bad);
       if (db.players[newAuth] && db.players[newAuth].games > 0) return say("Der neue Account hat schon eigene gewertete Spiele – Übertragen abgebrochen.", pl.id, COLORS.bad);
-      db.players[newAuth] = { ...db.players[oldAuth] };
-      delete db.players[oldAuth];
-      for (const t of db.teams) { if (t.p1 === oldAuth) t.p1 = newAuth; if (t.p2 === oldAuth) t.p2 = newAuth; }
-      db.adminAuths = db.adminAuths.map((a) => a === oldAuth ? newAuth : a);
-      for (const h of db.history) { h.red = h.red.map((a) => a === oldAuth ? newAuth : a); h.blue = h.blue.map((a) => a === oldAuth ? newAuth : a); }
+      const keep = db.players[newAuth] ? { name: db.players[newAuth].name, pwHash: db.players[newAuth].pwHash, pwSalt: db.players[newAuth].pwSalt } : null;
+      moveAccount(oldAuth, newAuth);
+      const rec = db.players[newAuth];
+      delete rec.nameFree;
+      if (keep && keep.pwHash) Object.assign(rec, keep); // neuer Name + Passwort bleiben
+      else rec.name = rec.name.replace(/ \(alt\)$/, "");
       save();
-      say(`✅ Stats von "${db.players[newAuth].name}" (${db.players[newAuth].elo} Elo) gehören jetzt #${target}. Ab dem nächsten Join wieder mit dem alten Namen.`, null, COLORS.good);
+      say(`✅ Die Stats (${rec.elo} Elo, ${rec.games} Spiele) gehören jetzt ${rec.name} (#${target}).`, null, COLORS.good);
     },
 
     maps: (pl) => { say("🗺️ Karten:", pl.id, COLORS.gold); listMaps(pl.id); },
@@ -728,6 +809,38 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   };
 
   room.onPlayerChat = (player, message) => {
+    const pend = pendingLogin.get(player.id);
+    if (pend && pend.type === "register") {
+      const r = message.trim().match(/^!(?:passwort|password)\s+(.+)$/i);
+      const pw = r ? r[1].trim().split(/\s+/).join(" ") : "";
+      if (pw.length < 4) { say("🔒 Erst ein Passwort festlegen (mind. 4 Zeichen):  !passwort <geheim>", player.id, COLORS.bad); return false; }
+      if (nameOwner(player.name, player.auth)) { room.kickPlayer(player.id, "Der Name wurde inzwischen von jemand anderem gesichert.", false); return false; }
+      clearTimeout(pend.timer); pendingLogin.delete(player.id);
+      const p = claimName(player.auth, player.name);
+      p.pwSalt = crypto.randomBytes(16).toString("hex");
+      p.pwHash = hashPw(p.pwSalt, pw);
+      say(`✅ Passwort gespeichert – "${player.name}" gehört jetzt dir.`, player.id, COLORS.good);
+      welcome(player);
+      return false;
+    }
+    if (pend) {
+      const m = message.trim().match(/^!login\s+(.+)$/i);
+      if (!m) { say("🔒 Erst einloggen: !login <passwort>", player.id, COLORS.bad); return false; }
+      const rec = db.players[pend.owner];
+      if (!rec || hashPw(rec.pwSalt, m[1].trim().split(/\s+/).join(" ")) !== rec.pwHash) { say("❌ Falsches Passwort.", player.id, COLORS.bad); return false; }
+      clearTimeout(pend.timer); pendingLogin.delete(player.id);
+      if (onlineIdOf(pend.owner) !== null) { say("Dein alter Account ist gerade online.", player.id, COLORS.bad); return false; }
+      const own = db.players[pend.auth];
+      if (own && own.games > 0 && pend.auth !== pend.owner) {
+        say("Dieser Browser hat schon eigene Stats unter anderem Namen – bitte einen Admin um Hilfe.", player.id, COLORS.bad);
+        room.kickPlayer(player.id, "Login ok, aber Konto-Konflikt – bitte Admin fragen.", false);
+        return false;
+      }
+      moveAccount(pend.owner, pend.auth);
+      say("✅ Eingeloggt – deine Stats sind auf diesen Browser umgezogen.", player.id, COLORS.good);
+      welcome(player);
+      return false;
+    }
     if (!message.startsWith("!")) return true;
     const [cmd, ...args] = message.slice(1).trim().split(/\s+/);
     if (/^[1-9]$/.test(cmd) && vote) { castVote(player, parseInt(cmd, 10)); return false; }
