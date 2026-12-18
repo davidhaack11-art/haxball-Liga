@@ -14,7 +14,7 @@ Einfach den Raum-Link aus dem Discord öffnen. Fertig.
    [Chrome](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo) ·
    [Firefox](https://addons.mozilla.org/firefox/addon/tampermonkey/) ·
    [Edge](https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd)
-2. Oben in der Dateiliste auf **`haxliga-dash.user.js`** klicken, dann rechts auf **„Raw“**.
+2. Oben in der Dateiliste auf **`haxliga-dash.user.js`** klicken, dann rechts auf **„Raw“** (das Symbol bzw. der Button über dem Code).
 3. Tampermonkey fragt, ob es das Skript installieren soll → **Installieren**.
 
 Im Spiel dann einfach **Shift** drücken. Ohne Skript geht der Dash auch mit `!d` im Chat.
@@ -27,10 +27,10 @@ Im Spiel dann einfach **Shift** drücken. Ohne Skript geht der Dash auch mit `!d
 
 **Einmalig:**
 1. [Node.js](https://nodejs.org) installieren (die **LTS**-Version, einfach durchklicken).
-2. Hier oben auf **„Code“ → „Download ZIP“**, ZIP entpacken (z. B. auf den Desktop).
+2. Hier oben auf den grünen Button **„Code“ → „Download ZIP“**, ZIP entpacken (z. B. auf den Desktop).
 
 **Jedes Mal:**
-1. Im entpackten Ordner `host` auf **`start.bat`** doppelklicken (Mac: `start.command`).
+1. Im entpackten Ordner auf **`start.bat`** doppelklicken (Mac: `start.command`).
    – Beim ersten Mal lädt es kurz Dateien herunter.
    – Falls Windows „Der Computer wurde geschützt“ zeigt: **Weitere Informationen → Trotzdem ausführen**.
 2. Es öffnet sich haxball.com/headlesstoken → **Captcha anklicken → Token kopieren** → ins schwarze Fenster einfügen (Rechtsklick) → Enter.
@@ -39,7 +39,7 @@ Im Spiel dann einfach **Shift** drücken. Ohne Skript geht der Dash auch mit `!d
 
 Das Admin-Passwort steht im Fenster (und in `einstellungen.json`, dort lassen sich auch Raumname und Raum-Passwort ändern).
 
-**Elo und Liga** stehen in `liga-daten.json` im `host`-Ordner. Wenn jemand anderes hostet: diese Datei im Discord teilen und beim neuen Host in den `host`-Ordner legen.
+**Elo und Liga** stehen in `liga-daten.json` im selben Ordner. Wenn jemand anderes hostet: diese Datei im Discord teilen und beim neuen Host in den Ordner neben `start.bat` legen.
 
 ---
 
