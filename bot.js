@@ -28,6 +28,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     dashInLeague: true,        // auch in Ligaspielen erlaubt?
     dashBoost: 3.2,            // Zusatz-Tempo (normales Höchsttempo ≈ 2.5)
     dashCooldownMs: 2500,
+    dashOnKick: true,          // Schusstaste ohne Ball in der Nähe = Dash
   }, USER);
 
   // ------------------------------------------------------------
@@ -286,6 +287,11 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
 
   room.onRoomLink = (link) => onLink(link);
 
+  const origGameStart = room.onGameStart, origGameStop = room.onGameStop, origLeave = room.onPlayerLeave;
+  room.onGameStart = (by) => { origGameStart(by); startDashAvatars(); };
+  room.onGameStop = (by) => { stopDashAvatars(); origGameStop(by); };
+  room.onPlayerLeave = (pl) => { shownAvatar.delete(pl.id); origLeave(pl); };
+
   // ------------------------------------------------------------
   //  Befehle
   // ------------------------------------------------------------
@@ -295,7 +301,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     "🔧 Admin: !admin <pw> · !ligateam <Name> #id #id · !teamloeschen <Team-Nr>",
     "🔧 !spielplanerstellen · !spielplanreset · !ligaspiel <Spiel-Nr> · !ergebnis <Nr> <Tore> <Tore>",
     "🔧 !ranked an|aus · !dash an|aus · !ids (Spieler-IDs anzeigen)",
-    "💨 Dash: Shift (mit Tampermonkey-Skript) oder !d",
+    "💨 Dash: Schusstaste drücken, wenn du nicht am Ball bist (oder !d)",
   ];
 
   function findPlayerByName(name) {
@@ -338,6 +344,54 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
       yspeed: disc.yspeed + (dy / len) * CONFIG.dashBoost,
     });
   }
+
+  // ⚡-Anzeige auf dem Spieler: bereit = ⚡, sonst Countdown 3 … 2 … 1
+  const shownAvatar = new Map(); // Spieler-ID -> aktuell gesetztes Zeichen
+  let avatarTimer = null;
+
+  function setAvatar(id, value) {
+    if (shownAvatar.get(id) === value) return;
+    if (value === null) shownAvatar.delete(id); else shownAvatar.set(id, value);
+    room.setPlayerAvatar(id, value);
+  }
+
+  function updateDashAvatars() {
+    const active = db.settings.dashEnabled && gameRunning && !(leagueGame && !CONFIG.dashInLeague);
+    const now = Date.now();
+    const onField = new Set();
+    for (const p of room.getPlayerList()) {
+      if (p.team === 0 || !active) continue;
+      onField.add(p.id);
+      const left = CONFIG.dashCooldownMs - (now - (lastDash.get(p.id) || 0));
+      setAvatar(p.id, left > 0 ? String(Math.ceil(left / 1000)) : "⚡");
+    }
+    for (const id of [...shownAvatar.keys()]) if (!onField.has(id)) setAvatar(id, null);
+  }
+
+  function startDashAvatars() {
+    if (avatarTimer) clearInterval(avatarTimer);
+    avatarTimer = setInterval(updateDashAvatars, 200);
+    updateDashAvatars();
+  }
+
+  function stopDashAvatars() {
+    if (avatarTimer) clearInterval(avatarTimer);
+    avatarTimer = null;
+    for (const id of [...shownAvatar.keys()]) setAvatar(id, null);
+  }
+
+  // Schusstaste gedrückt, aber kein Ball in Reichweite -> Dash
+  room.onPlayerInput = (player, prevInput) => {
+    if (!CONFIG.dashOnKick || !gameRunning || player.team === 0) return;
+    const KICK = 16;
+    if (!(player.input & KICK) || (prevInput & KICK)) return; // nur beim Drücken, nicht beim Halten
+    const disc = room.getPlayerDiscProperties(player.id);
+    const ball = room.getDiscProperties(0);
+    if (!disc || !ball) return;
+    const reach = disc.radius + ball.radius + 4 + 3; // Schussreichweite + kleiner Puffer
+    if (Math.hypot(ball.x - disc.x, ball.y - disc.y) <= reach) return; // am Ball -> normaler Schuss
+    doDash(player);
+  };
 
   const commands = {
     d: (pl) => doDash(pl),
