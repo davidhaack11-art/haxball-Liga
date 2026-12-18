@@ -56,6 +56,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     const raw = store.load();
     if (raw) db = Object.assign(emptyDb(), JSON.parse(raw));
     db.settings = Object.assign(emptyDb().settings, db.settings);
+  delete db.players["undefined"]; delete db.players["null"]; // Altlast aus einer früheren Version
   } catch (e) { console.warn("Konnte gespeicherte Daten nicht laden:", e); }
 
   function save() {
@@ -95,6 +96,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   }
 
   function getP(auth) {
+    if (!auth) return { name: "?", elo: CONFIG.startElo, games: 0, wins: 0, losses: 0, goals: 0 }; // nie unter "undefined" speichern
     if (!db.players[auth]) {
       db.players[auth] = { name: "?", elo: CONFIG.startElo, games: 0, wins: 0, losses: 0, goals: 0 };
     }
@@ -840,6 +842,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
 
   room.onPlayerChat = (player, message) => {
     const pend = pendingLogin.get(player.id);
+    if (pend) player = { ...player, auth: pend.auth }; // Haxball liefert den Schlüssel nur beim Join mit
     if (pend && pend.type === "register") {
       const r = message.trim().match(/^!(?:passwort|password)\s+(.+)$/i);
       const pw = r ? r[1].trim().split(/\s+/).join(" ") : "";
