@@ -398,7 +398,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     "🏆 !teams · !tabelle · !naechste · !spielplan [seite] · !meinteam",
     "🔧 Admin: !admin <pw> · !ligateam <Name> #id #id · !teamloeschen <Team-Nr>",
     "🔧 !spielplanerstellen · !spielplanreset · !ligaspiel <Spiel-Nr> · !ergebnis <Nr> <Tore> <Tore>",
-    "🔧 !ranked an|aus · !dash an|aus · !ids (Spieler-IDs anzeigen)",
+    "🔧 !random (zufällige Teams, bei ungerade: Rot einer weniger) · !ranked an|aus · !dash an|aus · !ids",
     "🔒 Namen schützen: !passwort <geheim> · von anderem PC: !login <geheim>",
     "🔧 Namen: !namefrei <Name> · !uebertragen <alter Name> #id · !namenreset ja",
     "💨 Dash wählen: !dashmodus schuss | doppeltipp | beide  (oder !d)",
@@ -654,6 +654,21 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     maps: (pl) => { say("🗺️ Karten:", pl.id, COLORS.gold); listMaps(pl.id); },
     karten: (pl) => commands.maps(pl),
     mapvote: (pl) => startVote(pl),
+
+    random: (pl, args) => {
+      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
+      if (gameRunning) return say("Geht nur, wenn kein Spiel läuft.", pl.id, COLORS.bad);
+      const mitSpec = (args[0] || "").toLowerCase() !== "team"; // "!random team" = nur wer schon in einem Team ist
+      const pool = room.getPlayerList().filter((p) => !pendingLogin.has(p.id) && (mitSpec || p.team !== 0));
+      if (pool.length < 2) return say("Mindestens 2 Spieler nötig.", pl.id, COLORS.bad);
+      for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+      const redCount = Math.floor(pool.length / 2); // ungerade -> Rot hat einen weniger
+      pool.forEach((p, i) => room.setPlayerTeam(p.id, i < redCount ? 1 : 2));
+      const red = pool.slice(0, redCount).map((p) => p.name), blue = pool.slice(redCount).map((p) => p.name);
+      say(`🎲 Zufällige Teams: 🔴 ${red.join(", ")}  vs  🔵 ${blue.join(", ")}`, null, COLORS.gold, "bold");
+      if (red.length !== blue.length) say("Ungleiche Teams – dieses Spiel zählt nicht für die Elo.", null, COLORS.grey);
+    },
+    zufall: (pl, args) => commands.random(pl, args),
     autovote: (pl, args) => {
       if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
       db.settings.autoVote = args[0] !== "aus"; save();

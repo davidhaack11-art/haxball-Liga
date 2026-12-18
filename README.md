@@ -74,6 +74,7 @@ Ohne Schlüssel (einfach Enter drücken) bleibt alles nur in `liga-daten.json` a
 |---|---|
 | `!admin <passwort>` | Admin werden (bleibt gespeichert) |
 | `!ids` | Spieler-Nummern anzeigen |
+| `!random` | Zufällige Teams (bei ungerader Zahl hat Rot einen weniger). `!random team` mischt nur, wer schon im Team ist |
 | `!ligateam <Name> #id #id` | 2v2-Ligateam anlegen |
 | `!spielplanerstellen` | Hin- und Rückrunde erzeugen |
 | `!map <Nr>` | Karte direkt wechseln |
