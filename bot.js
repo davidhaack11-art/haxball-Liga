@@ -28,7 +28,8 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     dashInLeague: true,        // auch in Ligaspielen erlaubt?
     dashBoost: 3.2,            // Zusatz-Tempo (normales Höchsttempo ≈ 2.5)
     dashCooldownMs: 2500,
-    dashOnKick: true,          // Schusstaste ohne Ball in der Nähe = Dash
+    dashTapMs: 250,            // Doppeltipp: max. Abstand zwischen zwei Tipps (ms)
+    dashOnKick: false,         // Standard: Schusstaste ohne Ball = Dash? (im Raum umschaltbar mit !kickdash an|aus)
   }, USER);
 
   // ------------------------------------------------------------
@@ -37,7 +38,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   function emptyDb() {
     return {
       version: 1,
-      settings: { rankedCasual: true, dashEnabled: true },
+      settings: { rankedCasual: true, dashEnabled: true, kickDash: null, tapDash: true },
       players: {},   // auth -> { name, elo, games, wins, losses, goals }
       adminAuths: [],
       teams: [],     // { id, name, p1, p2 }  (p1/p2 = auth)
@@ -301,7 +302,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     "🔧 Admin: !admin <pw> · !ligateam <Name> #id #id · !teamloeschen <Team-Nr>",
     "🔧 !spielplanerstellen · !spielplanreset · !ligaspiel <Spiel-Nr> · !ergebnis <Nr> <Tore> <Tore>",
     "🔧 !ranked an|aus · !dash an|aus · !ids (Spieler-IDs anzeigen)",
-    "💨 Dash: Schusstaste drücken, wenn du nicht am Ball bist (oder !d)",
+    "💨 Dash: Richtungstaste doppelt tippen (oder Shift mit Skript / !d) · Admin: !doppeltipp an|aus",
   ];
 
   function findPlayerByName(name) {
@@ -321,7 +322,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   // ------------------------------------------------------------
   const lastDash = new Map(); // Spieler-ID -> Zeitpunkt
 
-  function doDash(pl) {
+  function doDash(pl, dir) {
     if (!db.settings.dashEnabled || !gameRunning || pl.team === 0) return;
     if (leagueGame && !CONFIG.dashInLeague) return;
     const now = Date.now();
@@ -329,7 +330,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     const disc = room.getPlayerDiscProperties(pl.id);
     if (!disc) return;
 
-    let dx = disc.xspeed, dy = disc.yspeed;
+    let dx = dir ? dir.x : disc.xspeed, dy = dir ? dir.y : disc.yspeed;
     let len = Math.hypot(dx, dy);
     if (len < 0.15) { // steht still -> Richtung Ball
       const ball = room.getBallPosition();
@@ -381,8 +382,27 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   }
 
   // Schusstaste gedrückt, aber kein Ball in Reichweite -> Dash
+  const lastTap = new Map(); // Spieler-ID -> { Richtung: Zeitpunkt }
+  const DIRS = [[1, 0, -1], [2, 0, 1], [4, -1, 0], [8, 1, 0]]; // [Bit, x, y] oben, unten, links, rechts
+
   room.onPlayerInput = (player, prevInput) => {
-    if (!CONFIG.dashOnKick || !gameRunning || player.team === 0) return;
+    if (db.settings.tapDash !== false && gameRunning && player.team !== 0) {
+      const now = Date.now();
+      const taps = lastTap.get(player.id) || {};
+      for (const [bit, x, y] of DIRS) {
+        if (!(player.input & bit) || (prevInput & bit)) continue; // nur frisch gedrückt
+        if (taps[bit] && now - taps[bit] <= CONFIG.dashTapMs) {
+          taps[bit] = 0;
+          // gleichzeitig gehaltene Querrichtung mitnehmen (schräg dashen)
+          let dx = x, dy = y;
+          for (const [b2, x2, y2] of DIRS) if (b2 !== bit && (player.input & b2) && (x === 0) !== (x2 === 0)) { dx += x2; dy += y2; }
+          doDash(player, { x: dx, y: dy });
+        } else taps[bit] = now;
+      }
+      lastTap.set(player.id, taps);
+    }
+    const kickDash = db.settings.kickDash === null || db.settings.kickDash === undefined ? CONFIG.dashOnKick : db.settings.kickDash;
+    if (!kickDash || !gameRunning || player.team === 0) return;
     const KICK = 16;
     if (!(player.input & KICK) || (prevInput & KICK)) return; // nur beim Drücken, nicht beim Halten
     const disc = room.getPlayerDiscProperties(player.id);
@@ -402,6 +422,18 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
       db.settings.dashEnabled = args[0] !== "aus";
       save();
       say(`Dash ist jetzt ${db.settings.dashEnabled ? "AN (Shift)" : "AUS"}.`, null, COLORS.info);
+    },
+
+    doppeltipp: (pl, args) => {
+      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
+      db.settings.tapDash = args[0] !== "aus"; save();
+      say(db.settings.tapDash ? "Dash per Doppeltipp auf eine Richtungstaste ist AN." : "Dash per Doppeltipp ist AUS.", null, COLORS.info);
+    },
+
+    kickdash: (pl, args) => {
+      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
+      db.settings.kickDash = args[0] !== "aus"; save();
+      say(db.settings.kickDash ? "Dash jetzt auch über die Schusstaste (wenn man nicht am Ball ist)." : "Schusstaste schießt nur noch – Dash per Shift (Skript) oder !d.", null, COLORS.info);
     },
 
     hilfe: (pl) => HELP.forEach(l => say(l, pl.id)),

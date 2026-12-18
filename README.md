@@ -8,18 +8,20 @@ Unser Haxball-Raum mit **Elo-Rangliste**, **offizieller 2v2-Liga** und **Dash au
 
 Einfach den Raum-Link aus dem Discord öffnen. Fertig.
 
-### 💨 Dash auf Shift (einmalig einrichten, 1 Minute)
+### 💨 Dash
 
-1. **Tampermonkey** installieren – eine Browser-Erweiterung, die kleine Skripte auf Webseiten ausführt:
-   [Chrome](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo) ·
-   [Firefox](https://addons.mozilla.org/firefox/addon/tampermonkey/) ·
-   [Edge](https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd)
-2. Oben in der Dateiliste auf **`haxliga-dash.user.js`** klicken, dann rechts auf **„Raw“** (das Symbol bzw. der Button über dem Code).
-3. Tampermonkey fragt, ob es das Skript installieren soll → **Installieren**.
+**Richtungstaste doppelt tippen** (z. B. → →) = kurzer Sprint in diese Richtung. Hältst du dabei eine zweite Richtung, geht der Dash schräg.
+Auf deinem Spieler zeigt **⚡**, dass der Dash bereit ist – danach läuft ein Countdown 3-2-1.
+Nichts zu installieren. Die Leertaste bleibt ganz normal Schuss.
 
-Im Spiel dann einfach **Shift** drücken. Ohne Skript geht der Dash auch mit `!d` im Chat.
+<details><summary>Optional: Dash zusätzlich auf Shift (mit Browser-Skript)</summary>
 
-> Tipp: Shift ist in Haxball standardmäßig auch Schuss. Wer das nicht will: Haxball → Settings → Controls → Shift bei „Kick“ entfernen.
+1. **Tampermonkey** installieren: https://www.tampermonkey.net (Chrome/Edge: in den Erweiterungs-Details „Nutzerskripts zulassen“ einschalten)
+2. In der Dateiliste **`haxliga-dash.user.js`** → **„Raw“** → **„Installieren“**
+3. Haxball → Settings → Controls → bei **Kick** Shift entfernen
+
+Ohne Skript geht der Dash auch mit `!d` im Chat.
+</details>
 
 ---
 
@@ -49,7 +51,7 @@ Das Admin-Passwort steht im Fenster (und in `einstellungen.json`, dort lassen si
 |---|---|
 | `!elo [name]` · `!stats [name]` · `!top` | Elo, Statistik, Top 10 |
 | `!tabelle` · `!naechste` · `!spielplan` · `!teams` · `!meinteam` | Liga |
-| `!d` | Dash (ohne Skript) |
+| `!d` | Dash per Chat |
 
 | Admin | |
 |---|---|
@@ -60,5 +62,7 @@ Das Admin-Passwort steht im Fenster (und in `einstellungen.json`, dort lassen si
 | `!ligaspiel <Nr>` | Ligaspiel starten (Teams werden automatisch gesetzt) |
 | `!ergebnis <Nr> <Tore> <Tore>` | Ergebnis von Hand eintragen (ohne Elo) |
 | `!ranked an\|aus` · `!dash an\|aus` | Elo für freie Spiele / Dash an- oder ausschalten |
+| `!doppeltipp an\|aus` | Dash per Doppeltipp an/aus |
+| `!kickdash an\|aus` | Dash zusätzlich über die Schusstaste (wenn man nicht am Ball ist) |
 
 **Elo:** Jedes Spiel mit gleich großen Teams zählt. Höhere Siege bringen mehr, neue Spieler schwanken in den ersten 10 Spielen stärker. Wer mitten im Spiel rausgeht oder wechselt, macht das Spiel ungewertet.
