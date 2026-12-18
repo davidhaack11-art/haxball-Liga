@@ -1,6 +1,8 @@
 # 🏆 Haxball Liga
 
-Unser Haxball-Raum mit **Elo-Rangliste**, **offizieller 2v2-Liga** und **Dash auf Shift**.
+Unser Haxball-Raum mit **Elo-Rangliste**, **offizieller 2v2-Liga** und **Dash**.
+
+📊 **Statistik (immer aktuell):** https://davidhaack11-art.github.io/haxball-liga/
 
 ---
 
@@ -41,7 +43,10 @@ Ohne Skript geht der Dash auch mit `!d` im Chat.
 
 Das Admin-Passwort steht im Fenster (und in `einstellungen.json`, dort lassen sich auch Raumname und Raum-Passwort ändern).
 
-**Elo und Liga** stehen in `liga-daten.json` im selben Ordner. Wenn jemand anderes hostet: diese Datei im Discord teilen und beim neuen Host in den Ordner neben `start.bat` legen.
+**Elo und Liga** werden automatisch auf GitHub gespeichert, wenn beim ersten Start der **GitHub-Schlüssel** eingegeben wurde (gibt's vom Liga-Admin). Dann hat jeder Host automatisch den neuesten Stand und die Statistik-Seite aktualisiert sich selbst.
+Ohne Schlüssel (einfach Enter drücken) bleibt alles nur in `liga-daten.json` auf deinem PC.
+
+⚠️ **Niemals `einstellungen.json` hochladen oder posten** – da steht der Schlüssel drin.
 
 ---
 

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🏆 Haxball Liga – Statistik</title>
+<style>
+  :root {
+    --bg: #1a2125; --panel: #232c31; --line: #33414a; --fg: #e8eef1; --muted: #93a4ad;
+    --red: #e56e56; --blue: #5689e5; --pitch: #718c5a; --gold: #f2c94c; --up: #6fcf97; --down: #eb5757;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; border-bottom: 3px solid var(--pitch); padding-bottom: 12px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: .3px; }
+  .stand { color: var(--muted); font-size: 13px; }
+  .lead { margin: 14px 0 18px; color: var(--muted); min-height: 1.4em; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+  .tile .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+  .tile .v { font-size: 24px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+  .tile .s { font-size: 13px; color: var(--muted); }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  nav button { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  nav button[aria-selected="true"] { background: var(--pitch); border-color: var(--pitch); color: #fff; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  section[hidden] { display: none; }
+  h2 { margin: 0 0 10px; font-size: 17px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; }
+  .rank { color: var(--muted); width: 2em; }
+  .r1 .rank { color: var(--gold); font-weight: 700; }
+  .pkt { font-weight: 700; }
+  .muted { color: var(--muted); }
+  .bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--pitch); margin-left: 8px; vertical-align: middle; }
+  .red { color: var(--red); } .blue { color: var(--blue); }
+  .score { font-weight: 700; text-align: center; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--gold); color: #222; margin-left: 6px; font-weight: 700; }
+  .empty { color: var(--muted); padding: 8px 0; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+  .err { background: #3a2222; border: 1px solid #6b3333; padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+  footer { margin-top: 22px; color: var(--muted); font-size: 12px; text-align: center; }
+  a { color: var(--blue); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🏆 Haxball Liga</h1>
+    <span class="stand" id="stand">lädt …</span>
+  </header>
+  <p class="lead" id="lead"></p>
+  <div class="err" id="err" hidden>Der Liga-Stand konnte nicht geladen werden. Vermutlich hat noch niemand mit GitHub-Schlüssel gehostet.</div>
+
+  <div class="tiles">
+    <div class="tile"><div class="k">Tabellenführer</div><div class="v" id="t-leader">–</div><div class="s" id="t-leader-s"></div></div>
+    <div class="tile"><div class="k">Höchste Elo</div><div class="v" id="t-top">–</div><div class="s" id="t-top-s"></div></div>
+    <div class="tile"><div class="k">Ligaspiele</div><div class="v" id="t-played">–</div><div class="s" id="t-played-s"></div></div>
+    <div class="tile"><div class="k">Gewertete Spiele</div><div class="v" id="t-games">–</div><div class="s">die letzten bis zu 300</div></div>
+  </div>
+
+  <nav role="tablist">
+    <button role="tab" data-tab="tabelle" aria-selected="true">Tabelle 2v2</button>
+    <button role="tab" data-tab="elo" aria-selected="false">Elo-Rangliste</button>
+    <button role="tab" data-tab="spielplan" aria-selected="false">Spielplan</button>
+    <button role="tab" data-tab="spiele" aria-selected="false">Letzte Spiele</button>
+  </nav>
+
+  <section id="tabelle">
+    <h2>Tabelle · offizielle 2v2-Liga</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Team</th><th>Spieler</th><th class="num">Sp</th><th class="num">S</th><th class="num">N</th><th class="num">Tore</th><th class="num">Diff</th><th class="num">Pkt</th></tr></thead>
+      <tbody id="tb-tabelle"></tbody>
+    </table></div>
+    <p class="empty" id="e-tabelle" hidden>Noch keine Ligateams. Im Raum mit <code>!ligateam Name #id #id</code> anlegen.</p>
+  </section>
+
+  <section id="elo" hidden>
+    <h2>Elo-Rangliste</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Spieler</th><th class="num">Elo</th><th class="num">Spiele</th><th class="num">S</th><th class="num">N</th><th class="num">Siege %</th><th class="num">Tore</th><th>Team</th></tr></thead>
+      <tbody id="tb-elo"></tbody>
+    </table></div>
+    <p class="empty" id="e-elo" hidden>Noch keine gewerteten Spiele.</p>
+  </section>
+
+  <section id="spielplan" hidden>
+    <div class="grid2">
+      <div>
+        <h2>Nächste Spiele</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Nr</th><th>Runde</th><th class="red">Heim</th><th class="blue">Gast</th></tr></thead>
+          <tbody id="tb-offen"></tbody>
+        </table></div>
+        <p class="empty" id="e-offen" hidden>Kein offenes Spiel.</p>
+      </div>
+      <div>
+        <h2>Ergebnisse</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Nr</th><th>Heim</th><th class="score">Ergebnis</th><th>Gast</th></tr></thead>
+          <tbody id="tb-erg"></tbody>
+        </table></div>
+        <p class="empty" id="e-erg" hidden>Noch keine Ligaergebnisse.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="spiele" hidden>
+    <h2>Letzte gewertete Spiele</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Wann</th><th class="red">Rot</th><th class="score">Ergebnis</th><th class="blue">Blau</th></tr></thead>
+      <tbody id="tb-spiele"></tbody>
+    </table></div>
+    <p class="empty" id="e-spiele" hidden>Noch keine gewerteten Spiele.</p>
+  </section>
+
+  <footer>Aktualisiert sich automatisch (neue Ergebnisse erscheinen nach wenigen Minuten) · <a href="https://github.com/davidhaack11-art/haxball-liga">Anleitung & Download</a></footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (ms) => ms ? new Date(ms).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+const fmtShort = (ms) => new Date(ms).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function row(tbody, cells, cls) {
+  const tr = document.createElement("tr");
+  if (cls) tr.className = cls;
+  for (const c of cells) {
+    const td = document.createElement("td");
+    if (c && typeof c === "object" && "t" in c) { td.textContent = c.t; if (c.c) td.className = c.c; if (c.el) td.appendChild(c.el); }
+    else td.textContent = c;
+    tr.appendChild(td);
+  }
+  tbody.appendChild(tr);
+}
+function fill(id, list, render) {
+  const tb = $("tb-" + id); tb.replaceChildren();
+  list.forEach((x, i) => render(tb, x, i));
+  $("e-" + id).hidden = list.length > 0;
+}
+
+function render(db) {
+  const players = db.players || {};
+  const name = (a) => (players[a] && players[a].name) || "?";
+  const teams = db.teams || [];
+  const teamName = (id) => (teams.find((t) => t.id === id) || {}).name || "?";
+  const teamOf = {}; for (const t of teams) { teamOf[t.p1] = t.name; teamOf[t.p2] = t.name; }
+  const fixtures = db.fixtures || [];
+
+  // Tabelle
+  const rows = {};
+  for (const t of teams) rows[t.id] = { name: t.name, sp: name(t.p1) + " & " + name(t.p2), n: 0, s: 0, l: 0, tf: 0, tg: 0, p: 0 };
+  for (const f of fixtures) {
+    if (!f.played || !rows[f.home] || !rows[f.away]) continue;
+    const h = rows[f.home], a = rows[f.away];
+    h.n++; a.n++; h.tf += f.hs; h.tg += f.as; a.tf += f.as; a.tg += f.hs;
+    if (f.hs > f.as) { h.s++; a.l++; h.p += 3; } else { a.s++; h.l++; a.p += 3; }
+  }
+  const table = Object.values(rows).sort((x, y) => y.p - x.p || (y.tf - y.tg) - (x.tf - x.tg) || y.tf - x.tf || x.name.localeCompare(y.name));
+  fill("tabelle", table, (tb, r, i) => row(tb, [{ t: i + 1, c: "rank" }, { t: r.name, c: "pkt" }, { t: r.sp, c: "muted" },
+    { t: r.n, c: "num" }, { t: r.s, c: "num" }, { t: r.l, c: "num" }, { t: r.tf + ":" + r.tg, c: "num" },
+    { t: (r.tf - r.tg > 0 ? "+" : "") + (r.tf - r.tg), c: "num" }, { t: r.p, c: "num pkt" }], i === 0 && r.n > 0 ? "r1" : ""));
+
+  // Elo
+  const elo = Object.entries(players).map(([a, p]) => ({ ...p, team: teamOf[a] || "" })).filter((p) => p.games > 0).sort((a, b) => b.elo - a.elo);
+  const max = elo.length ? Math.max(...elo.map((p) => p.elo)) : 1, min = elo.length ? Math.min(...elo.map((p) => p.elo)) : 0;
+  fill("elo", elo, (tb, p, i) => {
+    const bar = document.createElement("span"); bar.className = "bar";
+    bar.style.width = (6 + 60 * (p.elo - min) / Math.max(1, max - min)) + "px";
+    row(tb, [{ t: i + 1, c: "rank" }, p.name, { t: p.elo, c: "num pkt", el: bar }, { t: p.games, c: "num" }, { t: p.wins, c: "num" }, { t: p.losses, c: "num" },
+      { t: Math.round(100 * p.wins / p.games) + " %", c: "num" }, { t: p.goals, c: "num" }, { t: p.team, c: "muted" }], i === 0 ? "r1" : "");
+  });
+
+  // Spielplan
+  const open = fixtures.filter((f) => !f.played);
+  fill("offen", open.slice(0, 15), (tb, f) => row(tb, [{ t: "#" + f.id, c: "muted" }, "R" + f.round, { t: teamName(f.home), c: "red" }, { t: teamName(f.away), c: "blue" }]));
+  const done = fixtures.filter((f) => f.played).sort((a, b) => (b.ts || 0) - (a.ts || 0) || b.id - a.id);
+  fill("erg", done, (tb, f) => row(tb, [{ t: "#" + f.id, c: "muted" }, teamName(f.home), { t: f.hs + ":" + f.as + (f.manual ? "*" : ""), c: "score" }, teamName(f.away)]));
+
+  // Letzte Spiele
+  const hist = (db.history || []).slice(0, 30);
+  fill("spiele", hist, (tb, g) => {
+    row(tb, [{ t: fmtShort(g.ts), c: "muted" }, { t: g.red.map(name).join(", "), c: "red" }, { t: g.rs + ":" + g.bs, c: "score" }, { t: g.blue.map(name).join(", "), c: "blue" }]);
+    if (g.league) { const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = "LIGA"; tb.lastChild.children[1].appendChild(tag); }
+  });
+
+  // Kacheln & Satz oben
+  const leader = table[0] && table[0].n > 0 ? table[0] : null;
+  $("t-leader").textContent = leader ? leader.name : "–";
+  $("t-leader-s").textContent = leader ? leader.p + " Punkte" : "";
+  $("t-top").textContent = elo[0] ? elo[0].name : "–";
+  $("t-top-s").textContent = elo[0] ? elo[0].elo + " Elo" : "";
+  $("t-played").textContent = done.length;
+  $("t-played-s").textContent = fixtures.length ? "von " + fixtures.length + " im Spielplan" : "noch kein Spielplan";
+  $("t-games").textContent = (db.history || []).length;
+  const parts = [];
+  parts.push(leader ? `${leader.name} führt die 2v2-Liga mit ${leader.p} Punkten an` : "In der 2v2-Liga wurde noch nicht gespielt");
+  if (elo[0]) parts.push(`${elo[0].name} hat mit ${elo[0].elo} die höchste Elo`);
+  $("lead").textContent = parts.join(", ") + ".";
+  $("stand").textContent = "Stand: " + fmt(db.updatedAt);
+}
+
+// Daten liegen im Zweig "daten" des Repos (wird vom Host-Programm automatisch aktualisiert)
+const OWNER = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "davidhaack11-art";
+const REPO = location.hostname.endsWith(".github.io") ? (location.pathname.split("/")[1] || "haxball-liga") : "haxball-liga";
+const DATA_URL = /^(localhost|127\.)/.test(location.hostname)
+  ? "data/liga-daten.json"
+  : `https://raw.githubusercontent.com/${OWNER}/${REPO}/daten/liga-daten.json`;
+
+async function load() {
+  try {
+    const r = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    render(await r.json());
+    $("err").hidden = true;
+  } catch (e) {
+    $("err").hidden = false;
+    $("stand").textContent = "";
+  }
+}
+
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("section").forEach((s) => { s.hidden = s.id !== b.dataset.tab; });
+  history.replaceState(null, "", "#" + b.dataset.tab);
+}));
+const start = document.querySelector(`nav button[data-tab="${location.hash.slice(1)}"]`);
+if (start) start.click();
+
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

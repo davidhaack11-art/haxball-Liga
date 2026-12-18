@@ -56,6 +56,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   } catch (e) { console.warn("Konnte gespeicherte Daten nicht laden:", e); }
 
   function save() {
+    db.updatedAt = Date.now();
     try { store.save(JSON.stringify(db, null, 1)); }
     catch (e) { console.warn("Speichern fehlgeschlagen:", e); }
   }

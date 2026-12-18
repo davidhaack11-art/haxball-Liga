@@ -21,22 +21,34 @@ if (major < 22 || (major === 22 && minor < 18)) {
 
 // ---------- Einstellungen ----------
 function randomPw() { return Math.random().toString(36).slice(2, 10); }
-let settings = { roomName: "🏆 Haxball Liga", password: "", adminPassword: randomPw(), maxPlayers: 12, public: false };
+let settings = {
+  roomName: "🏆 Haxball Liga", password: "", adminPassword: randomPw(), maxPlayers: 12, public: false,
+  github: { owner: "davidhaack11-art", repo: "haxball-liga", branch: "daten", token: "", gefragt: false },
+};
 if (fs.existsSync(CONFIG_FILE)) {
-  try { Object.assign(settings, JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"))); }
+  try {
+    const saved = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"));
+    settings = { ...settings, ...saved, github: { ...settings.github, ...(saved.github || {}) } };
+  }
   catch (e) { console.log("⚠️  einstellungen.json ist kaputt – nutze Standardwerte."); }
 }
 fs.writeFileSync(CONFIG_FILE, JSON.stringify(settings, null, 2));
 
 // ---------- Speicher (liga-daten.json) ----------
+let github = null; // wird gesetzt, wenn ein GitHub-Schlüssel eingetragen ist
+function writeLocal(text) {
+  const tmp = DATA_FILE + ".tmp";
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, DATA_FILE);
+}
 const store = {
   load() { return fs.existsSync(DATA_FILE) ? fs.readFileSync(DATA_FILE, "utf8") : null; },
   save(text) {
-    const tmp = DATA_FILE + ".tmp";
-    fs.writeFileSync(tmp, text);
-    fs.renameSync(tmp, DATA_FILE);
+    writeLocal(text);
+    if (github) github.queue(text);
   },
 };
+function stampOf(text) { try { return JSON.parse(text).updatedAt || 0; } catch (e) { return -1; } }
 
 // ---------- Hilfsfunktionen ----------
 function openUrl(url) {
@@ -65,6 +77,41 @@ function ask(question) {
   console.log("\n==============================================");
   console.log("        🏆  HAXBALL LIGA – RAUM STARTEN");
   console.log("==============================================\n");
+  // ---------- GitHub (Statistik-Seite + gemeinsamer Stand) ----------
+  const gh = settings.github;
+  if (!gh.token && !gh.gefragt) {
+    console.log("📊 Statistik-Seite: Damit Elo & Liga automatisch auf GitHub landen (und jeder Host");
+    console.log("   denselben Stand hat), hier einmal den GitHub-Schlüssel einfügen.");
+    console.log("   Ohne Schlüssel einfach Enter drücken – dann bleibt alles nur auf diesem PC.\n");
+    gh.token = (await ask("GitHub-Schlüssel (github_pat_…): ")).replace(/["'\s]/g, "");
+    gh.gefragt = true;
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(settings, null, 2));
+    console.log("");
+  }
+  if (gh.token) {
+    github = require("./github.js")({ ...gh, log: console.log });
+    try {
+      const problem = await github.check();
+      if (problem) { console.log("⚠️  GitHub: " + problem + " Es wird nur lokal gespeichert.\n"); github = null; }
+      else {
+        const remote = await github.download();
+        const local = store.load();
+        if (remote && (!local || stampOf(remote) > stampOf(local))) {
+          writeLocal(remote);
+          console.log("☁️  Neuester Liga-Stand von GitHub geladen.\n");
+        } else if (local && (!remote || stampOf(local) > stampOf(remote))) {
+          github.queue(local);
+          console.log("☁️  Dieser PC hat den neueren Stand – wird auf GitHub hochgeladen.\n");
+        } else {
+          console.log("☁️  Liga-Stand ist aktuell.\n");
+        }
+      }
+    } catch (e) {
+      console.log("⚠️  GitHub nicht erreichbar (" + e.message + "). Es wird nur lokal gespeichert.\n");
+      github = null;
+    }
+  }
+
   console.log("Haxball braucht bei jedem Start einen Host-Schlüssel (Token).");
   console.log("Im Browser geht gleich haxball.com/headlesstoken auf:");
   console.log("  1. Captcha anklicken");
@@ -113,6 +160,7 @@ function ask(question) {
       console.log("   Link:  " + link + "   (schon in der Zwischenablage – einfach in Discord einfügen)");
       console.log("   Admin: im Raum  !admin " + settings.adminPassword + "  schreiben");
       console.log(`   Daten: ${s.spieler} Spieler, ${s.teams} Ligateams geladen (liga-daten.json)\n`);
+      if (github) console.log("   Statistik: https://" + gh.owner + ".github.io/" + gh.repo + "/");
       console.log("   Dieses Fenster offen lassen. Schließen = Raum zu.\n");
     });
   }
