@@ -12,18 +12,26 @@ Einfach den Raum-Link aus dem Discord öffnen. Fertig.
 
 ### 💨 Dash
 
-**Richtungstaste doppelt tippen** (z. B. → →) = kurzer Sprint in diese Richtung. Hältst du dabei eine zweite Richtung, geht der Dash schräg.
-Auf deinem Spieler zeigt **⚡**, dass der Dash bereit ist – danach läuft ein Countdown 3-2-1.
-Nichts zu installieren. Die Leertaste bleibt ganz normal Schuss.
+Jeder Spieler wählt selbst, wie er dasht – einfach im Raum-Chat schreiben:
 
-<details><summary>Optional: Dash zusätzlich auf Shift (mit Browser-Skript)</summary>
+| Befehl | Dash mit |
+|---|---|
+| `!dashmodus schuss` *(Standard)* | Schusstaste drücken, wenn du **nicht am Ball** bist |
+| `!dashmodus doppeltipp` | Richtungstaste **doppelt tippen** (→ →); mit zweiter Richtung gehalten geht's schräg |
+| `!dashmodus beide` | beides |
 
-1. **Tampermonkey** installieren: https://www.tampermonkey.net (Chrome/Edge: in den Erweiterungs-Details „Nutzerskripts zulassen“ einschalten)
-2. In der Dateiliste **`haxliga-dash.user.js`** → **„Raw“** → **„Installieren“**
-3. Haxball → Settings → Controls → bei **Kick** Shift entfernen
+Die Wahl wird gespeichert. Auf deinem Spieler zeigt **⚡**, dass der Dash bereit ist – danach Countdown 3-2-1.
+Am Ball schießt die Schusstaste immer ganz normal. Zusätzlich geht `!d` im Chat. Nichts zu installieren.
 
-Ohne Skript geht der Dash auch mit `!d` im Chat.
-</details>
+---
+
+### 🗺️ Karten & Map-Voting
+
+`!mapvote` startet eine 20-Sekunden-Abstimmung – dann einfach die Nummer schreiben (`!1`, `!2` …).
+Läuft gerade ein Spiel, wird die Gewinner-Karte danach geladen. `!maps` zeigt alle Karten, Admins wechseln direkt mit `!map <Nr>`.
+
+Karten: Classic · Small · Hockey · Futsal 1x1 2x2 · Futsal 3x3 4x4
+**Eigene Karten hinzufügen:** `.hbs`-Datei (z. B. von haxmaps.com) neben `start.bat` legen bzw. hier ins Repo hochladen – beim nächsten Start ist sie im Voting.
 
 ---
 
@@ -56,6 +64,8 @@ Ohne Schlüssel (einfach Enter drücken) bleibt alles nur in `liga-daten.json` a
 |---|---|
 | `!elo [name]` · `!stats [name]` · `!top` | Elo, Statistik, Top 10 |
 | `!tabelle` · `!naechste` · `!spielplan` · `!teams` · `!meinteam` | Liga |
+| `!dashmodus` | Dash-Art wählen (schuss / doppeltipp / beide) |
+| `!mapvote` · `!1` `!2` … · `!maps` | Karte abstimmen / Karten anzeigen |
 | `!d` | Dash per Chat |
 
 | Admin | |
@@ -64,10 +74,13 @@ Ohne Schlüssel (einfach Enter drücken) bleibt alles nur in `liga-daten.json` a
 | `!ids` | Spieler-Nummern anzeigen |
 | `!ligateam <Name> #id #id` | 2v2-Ligateam anlegen |
 | `!spielplanerstellen` | Hin- und Rückrunde erzeugen |
+| `!map <Nr>` | Karte direkt wechseln |
+| `!uebertragen <alter Name> #id` | Stats nach PC-/Browser-Wechsel auf den neuen Account übertragen |
+| `!namefrei <Name>` | Namen wieder freigeben (alte Stats heißen dann „Name (alt)“) |
 | `!ligaspiel <Nr>` | Ligaspiel starten (Teams werden automatisch gesetzt) |
 | `!ergebnis <Nr> <Tore> <Tore>` | Ergebnis von Hand eintragen (ohne Elo) |
 | `!ranked an\|aus` · `!dash an\|aus` | Elo für freie Spiele / Dash an- oder ausschalten |
-| `!doppeltipp an\|aus` | Dash per Doppeltipp an/aus |
-| `!kickdash an\|aus` | Dash zusätzlich über die Schusstaste (wenn man nicht am Ball ist) |
+
+**Namen:** Jeder Name gehört dem, der ihn zuerst benutzt hat (Groß/Klein, Leerzeichen und Akzente zählen nicht). Wer sich als jemand anderes ausgibt, fliegt mit Hinweis raus. Neuer PC oder Browser? Mit einem anderen Namen joinen und einen Admin `!uebertragen <dein Name> #id` machen lassen.
 
 **Elo:** Jedes Spiel mit gleich großen Teams zählt. Höhere Siege bringen mehr, neue Spieler schwanken in den ersten 10 Spielen stärker. Wer mitten im Spiel rausgeht oder wechselt, macht das Spiel ungewertet.

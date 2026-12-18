@@ -29,7 +29,9 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     dashBoost: 3.2,            // Zusatz-Tempo (normales Höchsttempo ≈ 2.5)
     dashCooldownMs: 2500,
     dashTapMs: 250,            // Doppeltipp: max. Abstand zwischen zwei Tipps (ms)
-    dashOnKick: false,         // Standard: Schusstaste ohne Ball = Dash? (im Raum umschaltbar mit !kickdash an|aus)
+    maps: [{ name: "Classic", builtin: "Classic" }, { name: "Small", builtin: "Small" }, { name: "Hockey", builtin: "Hockey" }],
+    mapVoteSeconds: 20,
+    dashDefaultMode: "schuss", // Standard für neue Spieler: "schuss", "doppeltipp" oder "beide" (jeder ändert es mit !dashmodus)
   }, USER);
 
   // ------------------------------------------------------------
@@ -199,12 +201,31 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   // ------------------------------------------------------------
   //  Spielablauf
   // ------------------------------------------------------------
+  // Namen gehören dem, der sie zuerst benutzt hat (Groß/Klein, Leerzeichen, Akzente egal)
+  const normName = (n) => String(n || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
+  function nameOwner(name, exceptAuth) {
+    const key = normName(name);
+    if (!key) return null;
+    const hit = Object.entries(db.players).find(([a, p]) => a !== exceptAuth && normName(p.name) === key);
+    return hit ? hit[0] : null;
+  }
+
   room.onPlayerJoin = (player) => {
+    if (nameOwner(player.name, player.auth)) {
+      room.kickPlayer(player.id, `Der Name "${player.name}" gehört schon einem anderen Spieler. Bitte wähle einen anderen Namen.`, false);
+      return;
+    }
+    const twin = room.getPlayerList().find((o) => o.id !== player.id && normName(o.name) === normName(player.name));
+    if (twin) {
+      room.kickPlayer(player.id, `"${player.name}" ist schon im Raum. Bitte wähle einen anderen Namen.`, false);
+      return;
+    }
     idToAuth.set(player.id, player.auth);
     const p = getP(player.auth);
     p.name = player.name;
     save();
     say(`Willkommen ${player.name}! Elo: ${p.elo}  ·  !hilfe für alle Befehle`, player.id, COLORS.good);
+    say(`💨 Dash: ${DASH_MODES[dashModeOf(player)]} · ändern mit !dashmodus`, player.id, COLORS.grey);
     if (db.adminAuths.includes(player.auth)) room.setPlayerAdmin(player.id, true);
   };
 
@@ -291,7 +312,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
 
   const origGameStart = room.onGameStart, origGameStop = room.onGameStop, origLeave = room.onPlayerLeave;
   room.onGameStart = (by) => { origGameStart(by); startDashAvatars(); };
-  room.onGameStop = (by) => { stopDashAvatars(); origGameStop(by); };
+  room.onGameStop = (by) => { stopDashAvatars(); origGameStop(by); if (pendingMap !== null) { const i = pendingMap; pendingMap = null; setTimeout(() => applyMap(i), 300); } };
   room.onPlayerLeave = (pl) => { shownAvatar.delete(pl.id); origLeave(pl); };
 
   // ------------------------------------------------------------
@@ -303,7 +324,9 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
     "🔧 Admin: !admin <pw> · !ligateam <Name> #id #id · !teamloeschen <Team-Nr>",
     "🔧 !spielplanerstellen · !spielplanreset · !ligaspiel <Spiel-Nr> · !ergebnis <Nr> <Tore> <Tore>",
     "🔧 !ranked an|aus · !dash an|aus · !ids (Spieler-IDs anzeigen)",
-    "💨 Dash: Richtungstaste doppelt tippen (oder Shift mit Skript / !d) · Admin: !doppeltipp an|aus",
+    "🔧 Namen: !namefrei <Name> · !uebertragen <alter Name> #id (PC-Wechsel)",
+    "💨 Dash wählen: !dashmodus schuss | doppeltipp | beide  (oder !d)",
+    "🗺️ !mapvote (Abstimmung, dann !1 !2 …) · !maps · Admin: !map <Nr>",
   ];
 
   function findPlayerByName(name) {
@@ -386,8 +409,17 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   const lastTap = new Map(); // Spieler-ID -> { Richtung: Zeitpunkt }
   const DIRS = [[1, 0, -1], [2, 0, 1], [4, -1, 0], [8, 1, 0]]; // [Bit, x, y] oben, unten, links, rechts
 
+  const DASH_MODES = { schuss: "Schusstaste, wenn du nicht am Ball bist", doppeltipp: "Richtungstaste doppelt tippen", beide: "Schusstaste ohne Ball UND Doppeltipp" };
+  function dashModeOf(player) {
+    const p = db.players[idToAuth.get(player.id)];
+    return (p && DASH_MODES[p.dashMode]) ? p.dashMode : CONFIG.dashDefaultMode;
+  }
+
   room.onPlayerInput = (player, prevInput) => {
-    if (db.settings.tapDash !== false && gameRunning && player.team !== 0) {
+    if (!gameRunning || player.team === 0) return;
+    const mode = dashModeOf(player);
+
+    if (mode === "doppeltipp" || mode === "beide") {
       const now = Date.now();
       const taps = lastTap.get(player.id) || {};
       for (const [bit, x, y] of DIRS) {
@@ -402,20 +434,126 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
       }
       lastTap.set(player.id, taps);
     }
-    const kickDash = db.settings.kickDash === null || db.settings.kickDash === undefined ? CONFIG.dashOnKick : db.settings.kickDash;
-    if (!kickDash || !gameRunning || player.team === 0) return;
-    const KICK = 16;
-    if (!(player.input & KICK) || (prevInput & KICK)) return; // nur beim Drücken, nicht beim Halten
-    const disc = room.getPlayerDiscProperties(player.id);
-    const ball = room.getDiscProperties(0);
-    if (!disc || !ball) return;
-    const reach = disc.radius + ball.radius + 4 + 3; // Schussreichweite + kleiner Puffer
-    if (Math.hypot(ball.x - disc.x, ball.y - disc.y) <= reach) return; // am Ball -> normaler Schuss
-    doDash(player);
+
+    if (mode === "schuss" || mode === "beide") {
+      const KICK = 16;
+      if (!(player.input & KICK) || (prevInput & KICK)) return; // nur beim Drücken, nicht beim Halten
+      const disc = room.getPlayerDiscProperties(player.id);
+      const ball = room.getDiscProperties(0);
+      if (!disc || !ball) return;
+      const reach = disc.radius + ball.radius + 4 + 3; // Schussreichweite + kleiner Puffer
+      if (Math.hypot(ball.x - disc.x, ball.y - disc.y) <= reach) return; // am Ball -> normaler Schuss
+      doDash(player);
+    }
   };
+
+  // ------------------------------------------------------------
+  //  Karten & Map-Voting
+  // ------------------------------------------------------------
+  let currentMap = "Classic";
+  let pendingMap = null;   // wird nach dem laufenden Spiel gesetzt
+  let vote = null;         // { votes: Map(playerId -> mapIndex), timer, warn }
+
+  function applyMap(i) {
+    const m = CONFIG.maps[i];
+    if (!m) return false;
+    if (gameRunning) { pendingMap = i; say(`🗺️ Nächste Karte: ${m.name} (nach diesem Spiel)`, null, COLORS.info); return true; }
+    try {
+      if (m.builtin) room.setDefaultStadium(m.builtin); else room.setCustomStadium(m.json);
+      currentMap = m.name;
+      say(`🗺️ Karte: ${m.name}`, null, COLORS.gold, "bold");
+      return true;
+    } catch (e) { say(`Karte ${m.name} konnte nicht geladen werden.`, null, COLORS.bad); return false; }
+  }
+
+  function listMaps(target) {
+    CONFIG.maps.forEach((m, i) => say(`${i + 1}. ${m.name}${m.name === currentMap ? "  ◀ aktuell" : ""}`, target, COLORS.info));
+  }
+
+  function voteTally() {
+    const counts = CONFIG.maps.map(() => 0);
+    for (const i of vote.votes.values()) counts[i]++;
+    return counts;
+  }
+
+  function endVote() {
+    const counts = voteTally();
+    clearTimeout(vote.timer); clearTimeout(vote.warn);
+    vote = null;
+    const max = Math.max(...counts);
+    if (max === 0) return say("🗳️ Keine Stimmen – Karte bleibt.", null, COLORS.grey);
+    const best = counts.map((c, i) => c === max ? i : -1).filter((i) => i >= 0);
+    const win = best[Math.floor(Math.random() * best.length)];
+    say(`🗳️ Gewonnen: ${CONFIG.maps[win].name} (${max} Stimme${max === 1 ? "" : "n"})${best.length > 1 ? " – per Los" : ""}`, null, COLORS.gold, "bold");
+    applyMap(win);
+  }
+
+  function startVote(by) {
+    if (vote) return say("Es läuft schon eine Abstimmung – stimm mit !1, !2 … ab.", by ? by.id : null, COLORS.grey);
+    vote = { votes: new Map() };
+    say(`🗳️ MAP-VOTING (${CONFIG.mapVoteSeconds} s) – schreib die Nummer, z. B. !1`, null, COLORS.gold, "bold");
+    listMaps(null);
+    vote.warn = setTimeout(() => vote && say("🗳️ Noch 5 Sekunden!", null, COLORS.grey), Math.max(0, CONFIG.mapVoteSeconds - 5) * 1000);
+    vote.timer = setTimeout(endVote, CONFIG.mapVoteSeconds * 1000);
+  }
+
+  function castVote(pl, n) {
+    const i = n - 1;
+    if (!vote) return say("Gerade läuft keine Abstimmung – starte eine mit !mapvote", pl.id, COLORS.grey);
+    if (!CONFIG.maps[i]) return say(`Gibt es nicht – wähle 1 bis ${CONFIG.maps.length}.`, pl.id, COLORS.bad);
+    vote.votes.set(pl.id, i);
+    const counts = voteTally();
+    say(`🗳️ ${pl.name} → ${CONFIG.maps[i].name}  ·  Stand: ` + CONFIG.maps.map((m, k) => `${k + 1}:${counts[k]}`).join("  "), null, COLORS.info);
+    const voters = room.getPlayerList().length;
+    if (vote.votes.size >= voters) endVote(); // alle haben abgestimmt
+  }
+
+  room.onStadiumChange = (name, byPlayer) => { if (byPlayer) currentMap = name; }; // Admin hat per Hand gewechselt
 
   const commands = {
     d: (pl) => doDash(pl),
+
+    namefrei: (pl, args) => {
+      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
+      const name = args.join(" ");
+      const owner = nameOwner(name, null);
+      if (!owner) return say(`Kein Spieler heißt "${name}".`, pl.id, COLORS.bad);
+      if (onlineIdOf(owner) !== null) return say("Der Spieler ist gerade online – geht nur, wenn er offline ist.", pl.id, COLORS.bad);
+      db.players[owner].name = db.players[owner].name + " (alt)";
+      save();
+      say(`Name "${name}" ist wieder frei. Die alten Stats heißen jetzt "${db.players[owner].name}".`, pl.id, COLORS.good);
+    },
+
+    uebertragen: (pl, args) => {
+      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
+      const target = parseOnlineId(args[args.length - 1] || "");
+      const name = args.slice(0, -1).join(" ");
+      const oldAuth = nameOwner(name, null);
+      if (target === null || !oldAuth) return say("Nutzung: !uebertragen <alter Name> #id  (z. B. nach PC-Wechsel)", pl.id, COLORS.bad);
+      const newAuth = idToAuth.get(target);
+      if (oldAuth === newAuth) return say("Das ist schon derselbe Spieler.", pl.id, COLORS.bad);
+      if (onlineIdOf(oldAuth) !== null) return say("Der alte Account ist gerade online.", pl.id, COLORS.bad);
+      if (db.players[newAuth] && db.players[newAuth].games > 0) return say("Der neue Account hat schon eigene gewertete Spiele – Übertragen abgebrochen.", pl.id, COLORS.bad);
+      db.players[newAuth] = { ...db.players[oldAuth] };
+      delete db.players[oldAuth];
+      for (const t of db.teams) { if (t.p1 === oldAuth) t.p1 = newAuth; if (t.p2 === oldAuth) t.p2 = newAuth; }
+      db.adminAuths = db.adminAuths.map((a) => a === oldAuth ? newAuth : a);
+      for (const h of db.history) { h.red = h.red.map((a) => a === oldAuth ? newAuth : a); h.blue = h.blue.map((a) => a === oldAuth ? newAuth : a); }
+      save();
+      say(`✅ Stats von "${db.players[newAuth].name}" (${db.players[newAuth].elo} Elo) gehören jetzt #${target}. Ab dem nächsten Join wieder mit dem alten Namen.`, null, COLORS.good);
+    },
+
+    maps: (pl) => { say("🗺️ Karten:", pl.id, COLORS.gold); listMaps(pl.id); },
+    karten: (pl) => commands.maps(pl),
+    mapvote: (pl) => startVote(pl),
+    vote: (pl, args) => castVote(pl, parseInt(args[0], 10)),
+    map: (pl, args) => {
+      if (!isAdmin(pl)) return say("Nur für Admins – alle anderen: !mapvote", pl.id, COLORS.bad);
+      const n = parseInt(args[0], 10);
+      if (!CONFIG.maps[n - 1]) { say("Nutzung: !map <Nr>", pl.id, COLORS.bad); return listMaps(pl.id); }
+      if (vote) { clearTimeout(vote.timer); clearTimeout(vote.warn); vote = null; }
+      applyMap(n - 1);
+    },
 
     dash: (pl, args) => {
       if (!args.length) return doDash(pl);
@@ -425,16 +563,15 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
       say(`Dash ist jetzt ${db.settings.dashEnabled ? "AN (Shift)" : "AUS"}.`, null, COLORS.info);
     },
 
-    doppeltipp: (pl, args) => {
-      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
-      db.settings.tapDash = args[0] !== "aus"; save();
-      say(db.settings.tapDash ? "Dash per Doppeltipp auf eine Richtungstaste ist AN." : "Dash per Doppeltipp ist AUS.", null, COLORS.info);
-    },
-
-    kickdash: (pl, args) => {
-      if (!isAdmin(pl)) return say("Nur für Admins.", pl.id, COLORS.bad);
-      db.settings.kickDash = args[0] !== "aus"; save();
-      say(db.settings.kickDash ? "Dash jetzt auch über die Schusstaste (wenn man nicht am Ball ist)." : "Schusstaste schießt nur noch – Dash per Shift (Skript) oder !d.", null, COLORS.info);
+    dashmodus: (pl, args) => {
+      const auth = idToAuth.get(pl.id);
+      const want = (args[0] || "").toLowerCase();
+      if (!DASH_MODES[want]) {
+        say(`Dein Dash: ${DASH_MODES[dashModeOf(pl)]}`, pl.id, COLORS.info);
+        return say("Ändern: !dashmodus schuss · !dashmodus doppeltipp · !dashmodus beide", pl.id, COLORS.grey);
+      }
+      getP(auth).dashMode = want; save();
+      say(`💨 Dein Dash: ${DASH_MODES[want]} (gespeichert)`, pl.id, COLORS.good);
     },
 
     hilfe: (pl) => HELP.forEach(l => say(l, pl.id)),
@@ -593,6 +730,7 @@ module.exports = function startLigaBot(HBInit, USER, store, onLink) {
   room.onPlayerChat = (player, message) => {
     if (!message.startsWith("!")) return true;
     const [cmd, ...args] = message.slice(1).trim().split(/\s+/);
+    if (/^[1-9]$/.test(cmd) && vote) { castVote(player, parseInt(cmd, 10)); return false; }
     const fn = commands[cmd.toLowerCase()];
     if (fn) {
       try { fn(player, args); } catch (e) { console.error(e); say("Fehler beim Befehl.", player.id, COLORS.bad); }
