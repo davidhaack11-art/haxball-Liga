@@ -50,6 +50,30 @@ const store = {
 };
 function stampOf(text) { try { return JSON.parse(text).updatedAt || 0; } catch (e) { return -1; } }
 
+// ---------- Karten (eingebaute + alle .hbs-Dateien im Ordner "maps") ----------
+function loadMaps() {
+  const maps = [{ name: "Classic", builtin: "Classic" }, { name: "Small", builtin: "Small" }, { name: "Hockey", builtin: "Hockey" }];
+  // .hbs-Dateien direkt neben start.bat oder im Unterordner "maps"
+  const files = [];
+  for (const dir of [DIR, path.join(DIR, "maps")]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir).sort()) if (f.toLowerCase().endsWith(".hbs")) files.push(path.join(dir, f));
+  }
+  const seen = new Set();
+  for (const full of files) {
+    const file = path.basename(full);
+    try {
+      const json = fs.readFileSync(full, "utf8");
+      const m = json.match(/"name"\s*:\s*"([^"]+)"/);
+      const name = (m ? m[1] : file.replace(/\.hbs$/i, "")).replace(/\s*from HaxMaps\s*$/i, "").trim();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      maps.push({ name: name.slice(0, 30), json });
+    } catch (e) { console.log("⚠️  Karte " + file + " konnte nicht gelesen werden."); }
+  }
+  return maps;
+}
+
 // ---------- Hilfsfunktionen ----------
 function openUrl(url) {
   const cmd = process.platform === "win32" ? `start "" "${url}"` : process.platform === "darwin" ? `open "${url}"` : `xdg-open "${url}"`;
@@ -150,6 +174,7 @@ function ask(question) {
       adminPassword: settings.adminPassword,
       maxPlayers: settings.maxPlayers,
       public: !!settings.public,
+      maps: loadMaps(),
       token,
     }, store, (link) => {
       linked = true;
